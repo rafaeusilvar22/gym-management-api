@@ -1,0 +1,113 @@
+generator client {
+  provider   = "prisma-client"
+  output     = "../src/generated/prisma"
+  moduleFormat = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantType {
+  GYM
+  PERSONAL_TRAINER
+}
+
+enum Role {
+  OWNER
+  TRAINER
+  STUDENT
+}
+
+enum MembershipStatus {
+  ACTIVE
+  ENDED
+}
+
+// Identidade global: uma conta por pessoa, independente de academias.
+model User {
+  id             String       @id @default(uuid())
+  email          String       @unique
+  passwordHash   String
+  name           String?
+  isPlatformAdmin Boolean     @default(false)
+  createdAt      DateTime     @default(now())
+  memberships    Membership[]
+  refreshTokens  RefreshToken[]
+}
+
+// Academia ou professor autônomo. Cada um é um tenant isolado.
+model Tenant {
+  id          String       @id @default(uuid())
+  slug        String       @unique
+  name        String
+  type        TenantType
+  branding    Json         @default("{}")
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  invitations Invitation[]
+}
+
+// Vínculo entre um usuário e um tenant. Nunca é apagado fisicamente:
+// encerramento é feito com status/endedAt e soft delete com deletedAt.
+model Membership {
+  id        String           @id @default(uuid())
+  userId    String
+  tenantId  String
+  role      Role
+  status    MembershipStatus @default(ACTIVE)
+  startedAt DateTime         @default(now())
+  endedAt   DateTime?
+  deletedAt DateTime?
+  user      User   @relation(fields: [userId], references: [id])
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+
+  // Obs.: após soft delete, um índice único parcial (WHERE deleted_at IS NULL)
+  // é criado numa migration SQL manual para permitir novo vínculo.
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+}
+
+model Invitation {
+  id         String    @id @default(uuid())
+  tenantId   String
+  email      String
+  role       Role
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdById String
+  createdAt  DateTime  @default(now())
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+}
+
+// Registro de ações administrativas. Não guarda dados apagados, só o evento.
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String
+  tenantId  String?
+  action    String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([actorId])
+}
+
+// Refresh tokens são guardados como hash SHA-256. Cada uso gera um novo token
+// e revoga o anterior (rotação). Reuso de um token revogado revoga todos do usuário.
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
