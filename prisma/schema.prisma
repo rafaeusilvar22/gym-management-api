@@ -15,9 +15,15 @@ enum TenantType {
   PERSONAL_TRAINER
 }
 
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
 enum Role {
   OWNER
   TRAINER
+  RECEPTIONIST
   STUDENT
 }
 
@@ -36,6 +42,8 @@ model User {
   createdAt      DateTime     @default(now())
   memberships    Membership[]
   refreshTokens  RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  registeredPayments Payment[]
 }
 
 // Academia ou professor autônomo. Cada um é um tenant isolado.
@@ -44,10 +52,25 @@ model Tenant {
   slug        String       @unique
   name        String
   type        TenantType
+  status      TenantStatus @default(ACTIVE)
+  cnpj        String?      @unique
+  state       String?
+  city        String?
+  zipCode     String?
+  street      String?
+  number      String?
+  complement  String?
+  neighborhood String?
+  phone       String?
   branding    Json         @default("{}")
   createdAt   DateTime     @default(now())
   memberships Membership[]
   invitations Invitation[]
+  modalities  Modality[]
+  plans       Plan[]
+  students    Student[]
+  contracts   Contract[]
+  payments    Payment[]
 }
 
 // Vínculo entre um usuário e um tenant. Nunca é apagado fisicamente:
@@ -61,6 +84,10 @@ model Membership {
   startedAt DateTime         @default(now())
   endedAt   DateTime?
   deletedAt DateTime?
+  // Dados do professor dentro desta academia (ignorados para dono e aluno).
+  phone       String?
+  cref        String?
+  modalities  MembershipModality[]
   user      User   @relation(fields: [userId], references: [id])
   tenant    Tenant @relation(fields: [tenantId], references: [id])
 
@@ -111,3 +138,138 @@ model RefreshToken {
 
   @@index([userId])
 }
+
+// Link de redefinição de senha gerado pelo super admin. Guardado como hash
+// SHA-256, vale uma única vez e expira em 1 hora.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Modalidades oferecidas por cada academia (ex.: Musculação, Dança, Luta).
+// Desativar esconde a opção nova, mas mantém os vínculos já existentes.
+model Modality {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  trainers  MembershipModality[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+// Modalidades que um professor ensina dentro de uma academia.
+model MembershipModality {
+  membershipId String
+  modalityId   String
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  modality     Modality   @relation(fields: [modalityId], references: [id])
+
+  @@id([membershipId, modalityId])
+  @@index([modalityId])
+}
+
+enum BillingPeriod {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  ANNUAL
+}
+
+enum ContractStatus {
+  ACTIVE
+  ENDED
+}
+
+enum PaymentMethod {
+  CASH
+  PIX
+  CARD
+  TRANSFER
+  OTHER
+}
+
+// Plano oferecido pela academia. O valor e a periodicidade são copiados para o
+// contrato na hora da assinatura, então mudar o plano não altera contratos existentes.
+model Plan {
+  id          String        @id @default(uuid())
+  tenantId    String
+  name        String
+  priceCents  Int
+  periodicity BillingPeriod
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  contracts   Contract[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+// Aluno da academia. Pode existir sem conta no app; a conta pode ser vinculada depois.
+model Student {
+  id        String     @id @default(uuid())
+  tenantId  String
+  name      String
+  email     String?
+  phone     String?
+  createdAt DateTime   @default(now())
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  contracts Contract[]
+
+  @@index([tenantId])
+}
+
+// Contrato de um aluno com um plano. Um aluno tem no máximo um contrato ativo
+// (índice único parcial criado na migration, WHERE status = 'ACTIVE').
+model Contract {
+  id          String         @id @default(uuid())
+  tenantId    String
+  studentId   String
+  planId      String
+  priceCents  Int
+  periodicity BillingPeriod
+  status      ContractStatus @default(ACTIVE)
+  startDate   DateTime       @db.Date
+  nextDueDate DateTime       @db.Date
+  endedAt     DateTime?
+  createdAt   DateTime       @default(now())
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+  student     Student        @relation(fields: [studentId], references: [id])
+  plan        Plan           @relation(fields: [planId], references: [id])
+  payments    Payment[]
+
+  @@index([tenantId])
+  @@index([studentId])
+}
+
+// Pagamento registrado manualmente. Cobre o período que começa no vencimento atual.
+model Payment {
+  id             String        @id @default(uuid())
+  tenantId       String
+  contractId     String
+  amountCents    Int
+  periodStart    DateTime      @db.Date
+  periodEnd      DateTime      @db.Date
+  method         PaymentMethod
+  paidAt         DateTime      @default(now())
+  registeredById String
+  createdAt      DateTime      @default(now())
+  tenant         Tenant        @relation(fields: [tenantId], references: [id])
+  contract       Contract      @relation(fields: [contractId], references: [id])
+  registeredBy   User          @relation(fields: [registeredById], references: [id])
+
+  @@index([tenantId])
+  @@index([contractId])
+}
+

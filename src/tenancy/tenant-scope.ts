@@ -2,7 +2,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 
 // Modelos que possuem tenantId e precisam ser isolados por academia.
 // Ao incluir novos modelos de negócio (fichas, sessões...), adicione aqui.
-const SCOPED_MODELS = new Set(['Membership', 'Invitation']);
+const SCOPED_MODELS = new Set(['Membership', 'Invitation', 'Modality', 'Plan', 'Student', 'Contract', 'Payment']);
 
 const WHERE_OPERATIONS = new Set([
   'findUnique',

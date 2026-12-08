@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MembershipStatus } from '../generated/prisma/enums.js';
+import { MembershipStatus, type Role } from '../generated/prisma/enums.js';
 import { scopeToTenant } from '../tenancy/tenant-scope.js';
 import { ensureOwnerRemains, type MembershipChanges } from './memberships.rules.js';
 
@@ -21,6 +21,32 @@ export class MembershipsService {
         user: { select: { id: true, email: true, name: true } },
       },
     });
+  }
+
+  // Vínculos de um papel (ex.: recepcionistas) e convites pendentes para esse papel.
+  async listByRole(tenantId: string, role: Role) {
+    const db = scopeToTenant(this.prisma, tenantId);
+
+    const [members, pendingInvitations] = await Promise.all([
+      db.membership.findMany({
+        where: { role, deletedAt: null },
+        orderBy: { startedAt: 'asc' },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          endedAt: true,
+          user: { select: { id: true, email: true, name: true } },
+        },
+      }),
+      db.invitation.findMany({
+        where: { role, acceptedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { expiresAt: 'asc' },
+        select: { id: true, email: true, expiresAt: true },
+      }),
+    ]);
+
+    return { members, pendingInvitations };
   }
 
   async update(tenantId: string, actorId: string, membershipId: string, changes: MembershipChanges) {

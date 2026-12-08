@@ -147,4 +147,28 @@ export class InvitationsService {
 
     return { tenantId: invitation.tenantId, role: invitation.role };
   }
+
+  async getPublicInfo(token: string) {
+    const invitation = await this.prisma.invitation.findUnique({
+      where: { tokenHash: hashToken(token) },
+      include: { tenant: { select: { name: true } } },
+    });
+
+    if (!invitation || !isInvitationUsable(invitation)) {
+      throw new NotFoundException('Convite inválido ou expirado');
+    }
+
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: invitation.email },
+      select: { id: true },
+    });
+
+    return {
+      tenantName: invitation.tenant.name,
+      email: invitation.email,
+      role: invitation.role,
+      expiresAt: invitation.expiresAt,
+      hasAccount: Boolean(existingUser),
+    };
+  }
 }

@@ -34,4 +34,9 @@ export class AuthController {
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
   }
+
+  @Get('memberships')
+  memberships(@CurrentUser() user: AuthUser) {
+    return this.auth.memberships(user.id);
+  }
 }

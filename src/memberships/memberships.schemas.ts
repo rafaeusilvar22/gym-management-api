@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const updateMembershipSchema = z
   .object({
-    role: z.enum(['OWNER', 'TRAINER', 'STUDENT']).optional(),
+    role: z.enum(['OWNER', 'TRAINER', 'RECEPTIONIST', 'STUDENT']).optional(),
     status: z.enum(['ACTIVE', 'ENDED']).optional(),
   })
   .refine((value) => value.role !== undefined || value.status !== undefined, {

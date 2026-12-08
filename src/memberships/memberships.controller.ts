@@ -10,12 +10,15 @@ import { CurrentTenant } from '../tenancy/tenant.decorators.js';
 import type { TenantContext } from '../tenancy/tenant.types.js';
 import { MembershipsService } from './memberships.service.js';
 import { updateMembershipSchema, type UpdateMembershipInput } from './memberships.schemas.js';
+import { TrainersService } from './trainers.service.js';
+import { updateTrainerSchema, type UpdateTrainerInput } from './trainers.schemas.js';
 
 @Controller('tenant')
 export class MembershipsController {
   constructor(
     private readonly memberships: MembershipsService,
     private readonly invitations: InvitationsService,
+    private readonly trainers: TrainersService,
   ) {}
 
   @Get('memberships')
@@ -35,6 +38,32 @@ export class MembershipsController {
     @Body({ schema: updateMembershipSchema }) body: UpdateMembershipInput,
   ) {
     return this.memberships.update(tenant.id, user.id, membershipId, body);
+  }
+
+  @Get('receptionists')
+  @UseGuards(TenantGuard)
+  @TenantAccess(Role.OWNER)
+  listReceptionists(@CurrentTenant() tenant: TenantContext) {
+    return this.memberships.listByRole(tenant.id, Role.RECEPTIONIST);
+  }
+
+  @Get('trainers')
+  @UseGuards(TenantGuard)
+  @TenantAccess(Role.OWNER)
+  listTrainers(@CurrentTenant() tenant: TenantContext) {
+    return this.trainers.list(tenant.id);
+  }
+
+  @Patch('trainers/:membershipId')
+  @UseGuards(TenantGuard)
+  @TenantAccess(Role.OWNER)
+  updateTrainer(
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentUser() user: AuthUser,
+    @Param('membershipId') membershipId: string,
+    @Body({ schema: updateTrainerSchema }) body: UpdateTrainerInput,
+  ) {
+    return this.trainers.update(tenant.id, user.id, membershipId, body);
   }
 
   @Post('invitations')

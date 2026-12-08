@@ -60,6 +60,18 @@ export class AuthService {
     await this.tokens.revokeRefreshToken(refreshToken);
   }
 
+  // Vínculos ativos do usuário. A web usa para decidir qual área mostrar.
+  memberships(userId: string) {
+    return this.prisma.membership.findMany({
+      where: { userId, status: 'ACTIVE', deletedAt: null },
+      orderBy: { startedAt: 'asc' },
+      select: {
+        role: true,
+        tenant: { select: { id: true, name: true, slug: true, type: true, status: true } },
+      },
+    });
+  }
+
   async me(userId: string) {
     return this.prisma.user.findUniqueOrThrow({
       where: { id: userId },

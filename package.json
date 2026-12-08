@@ -25,6 +25,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
+    "db:sync": "npm run prisma:migrate:deploy && npm run prisma:generate",
+    "dev:setup": "npm run db:up && npm run db:sync",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "test:integration": "vitest run --config ./vitest.config.integration.ts"
   },

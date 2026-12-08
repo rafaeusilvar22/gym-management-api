@@ -13,9 +13,16 @@ function buildContext(headers: Record<string, string>, user?: { id: string; isPl
   return { context: context as never, request };
 }
 
-function buildGuard(allowedRoles: string[] | undefined, membership: { role: string } | null) {
+function buildGuard(
+  allowedRoles: string[] | undefined,
+  membership: { role: string; tenantStatus?: 'ACTIVE' | 'SUSPENDED' } | null,
+) {
   const reflector = { getAllAndOverride: vi.fn().mockReturnValue(allowedRoles) } as unknown as Reflector;
-  const prisma = { membership: { findFirst: vi.fn().mockResolvedValue(membership) } };
+  const row = membership && {
+    role: membership.role,
+    tenant: { status: membership.tenantStatus ?? 'ACTIVE' },
+  };
+  const prisma = { membership: { findFirst: vi.fn().mockResolvedValue(row) } };
   return new TenantGuard(reflector, prisma as never);
 }
 
@@ -52,6 +59,13 @@ describe('TenantGuard', () => {
 
   it('recusa papel que não está na lista permitida', async () => {
     const guard = buildGuard(['OWNER'], { role: 'STUDENT' });
+    const { context } = buildContext({ 'x-tenant-id': 't1' }, user);
+
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('recusa qualquer papel quando a academia está suspensa', async () => {
+    const guard = buildGuard(['OWNER', 'TRAINER', 'STUDENT'], { role: 'OWNER', tenantStatus: 'SUSPENDED' });
     const { context } = buildContext({ 'x-tenant-id': 't1' }, user);
 
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException);

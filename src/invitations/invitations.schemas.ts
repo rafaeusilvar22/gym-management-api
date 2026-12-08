@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const inviteSchema = z.object({
   email: z.email(),
-  role: z.enum(['TRAINER', 'STUDENT']),
+  role: z.enum(['TRAINER', 'RECEPTIONIST', 'STUDENT']),
 });
 
 export const acceptInvitationSchema = z.object({

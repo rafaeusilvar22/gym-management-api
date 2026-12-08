@@ -55,13 +55,18 @@ export class TenantGuard implements CanActivate {
         status: MembershipStatus.ACTIVE,
         deletedAt: null,
       },
-      select: { role: true },
+      select: { role: true, tenant: { select: { status: true } } },
     });
 
     // 404 tanto para tenant inexistente quanto para vínculo sem acesso,
     // para não revelar quais academias existem.
     if (!membership) {
       throw new NotFoundException('Academia não encontrada');
+    }
+
+    // Academia suspensa: ninguém do tenant (dono, professor ou aluno) acessa a API até reativação.
+    if (membership.tenant.status === 'SUSPENDED') {
+      throw new ForbiddenException('Academia suspensa');
     }
 
     if (allowedRoles.length > 0 && !allowedRoles.includes(membership.role)) {
